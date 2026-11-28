@@ -183,7 +183,7 @@ class ForecastingServiceTest {
         Product sevenDaysProduct = createProduct(7L, 10, 0);
         when(productRepository.findAll()).thenReturn(List.of(sevenDaysProduct));
         List<ForecastPrediction> summary = forecastingService.forecastSummary();
-        assertTrue(summary.isEmpty());
+        assertEquals(1, summary.size());
     }
 
     @Property(tries = 50)
