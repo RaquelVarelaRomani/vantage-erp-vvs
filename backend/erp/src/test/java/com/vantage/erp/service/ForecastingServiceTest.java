@@ -122,7 +122,8 @@ class ForecastingServiceTest {
         Product product = createProduct(5L, 0, 5);
         when(productRepository.findById(5L)).thenReturn(Optional.of(product));
         Optional<ForecastPrediction> result = forecastingService.predict(5L);
-        assertEquals(1, result.get().getEstimatedDaysToDepletion());
+        assertEquals(0, result.get().getEstimatedDaysToDepletion()); 
+        //Cuando el stock es 0, el tiempo para agotarse debería de ser 0 días
     }
 
     @Test
