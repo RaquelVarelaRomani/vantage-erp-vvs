@@ -178,16 +178,16 @@ class ProductControllerTest {
 
     // createProduct tests
 
-    // Código HTTP 200 OK
+    // Recomendación del estándar HTTP: RFC 9110
     @Test
-    void shouldReturnOkWhenCreatingProduct() {
+    void shouldReturnCreatedWhenCreatingProduct() {
         when(productService.save(productRequest))
                 .thenReturn(productResponse);
 
         ResponseEntity<ProductResponseDTO> result =
                 productController.createProduct(productRequest);
 
-        assertEquals(HttpStatus.OK, result.getStatusCode());
+        assertEquals(HttpStatus.CREATED, result.getStatusCode());
     }
 
     // Partición equivalente: creación válida
