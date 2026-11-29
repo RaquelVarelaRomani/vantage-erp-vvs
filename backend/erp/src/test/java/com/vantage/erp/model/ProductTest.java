@@ -2,7 +2,6 @@ package com.vantage.erp.model;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
-import java.util.Random;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -13,7 +12,22 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.constraints.AlphaChars;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.LongRange;
+import net.jqwik.api.constraints.StringLength;
+import net.jqwik.api.lifecycle.BeforeContainer;
+import net.jqwik.api.lifecycle.AfterContainer;
+import net.jqwik.api.lifecycle.BeforeTry;
 
 class ProductTest {
 
@@ -23,18 +37,21 @@ class ProductTest {
     private Product product;
 
     @BeforeAll
+    @BeforeContainer
     static void setUpValidator() {
         validatorFactory = Validation.buildDefaultValidatorFactory();
         validator = validatorFactory.getValidator();
     }
 
     @AfterAll
+    @AfterContainer
     static void closeValidator() {
         validatorFactory.close();
     }
 
-    //Producto válido e independiente para cada prueba
+    // Producto válido e independiente para cada prueba
     @BeforeEach
+    @BeforeTry
     void setUp() {
         product = new Product(
                 "Monitor 4K",
@@ -44,17 +61,9 @@ class ProductTest {
         );
     }
 
-    //Name validation tests
+    // Name validation tests
 
-    //Partición equivalente
-    @Test
-    void shouldAcceptValidName() {
-        assertTrue(
-                validator.validateProperty(product, "name").isEmpty()
-        );
-    }
-
-    //Partición equivalente
+    // Partición equivalente
     @Test
     void shouldRejectNullName() {
         product.setName(null);
@@ -63,7 +72,7 @@ class ProductTest {
         );
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldRejectEmptyName() {
         product.setName("");
@@ -72,7 +81,7 @@ class ProductTest {
         );
     }
 
-    //Partición equivalente
+    // Partición equivalente
     @Test
     void shouldRejectBlankName() {
         product.setName("   ");
@@ -81,7 +90,7 @@ class ProductTest {
         );
     }
 
-    //Valor frontera
+    // Valor frontera
     @Test
     void shouldAcceptSingleCharacterName() {
         product.setName("A");
@@ -90,7 +99,7 @@ class ProductTest {
         );
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldAcceptTwoCharacterName() {
         product.setName("AB");
@@ -99,206 +108,161 @@ class ProductTest {
         );
     }
 
-    //Aleatorio
-    @Test
-    void shouldAcceptRandomValidName() {
-        Random random = new Random(42);
-
-        int length = random.nextInt(1, 101);
-        StringBuilder name = new StringBuilder();
-
-        for (int i = 0; i < length; i++) {
-            name.append((char) random.nextInt('A', 'Z' + 1));
-        }
-
-        product.setName(name.toString());
-        assertTrue(
-                validator.validateProperty(product, "name").isEmpty()
-        );
+    // Aleatorio y partición equivalente
+    @Property(tries = 50)
+    void shouldAcceptRandomValidName(
+            @ForAll @AlphaChars @StringLength(min = 3, max = 100)
+            String name) {
+        product.setName(name);
+        assertTrue(validator.validateProperty(product, "name").isEmpty());
     }
 
 
     // Stock quantity validation tests
 
-    //Partición equivalente
-    @Test
-    void shouldAcceptPositiveStockQuantity() {
-        product.setStockQuantity(50);
-        assertTrue(validator.validateProperty(product, "stockQuantity").isEmpty());
-    }
-
-    //Partición equivalente
-    @Test
-    void shouldRejectNegativeStockQuantity() {
-        product.setStockQuantity(-25);
-        assertFalse(validator.validateProperty(product, "stockQuantity").isEmpty());
-    }
-
-    //Partición equivalente
+    // Partición equivalente
     @Test
     void shouldRejectNullStockQuantity() {
         product.setStockQuantity(null);
         assertFalse(validator.validateProperty(product, "stockQuantity").isEmpty());
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldRejectStockQuantityBelowZero() {
         product.setStockQuantity(-1);
         assertFalse(validator.validateProperty(product, "stockQuantity").isEmpty());
     }
 
-    //Valor frontera
+    // Valor frontera
     @Test
     void shouldAcceptZeroStockQuantity() {
         product.setStockQuantity(0);
         assertTrue(validator.validateProperty(product, "stockQuantity").isEmpty());
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldAcceptStockQuantityAboveZero() {
         product.setStockQuantity(1);
         assertTrue(validator.validateProperty(product, "stockQuantity").isEmpty());
     }
 
-    //Aleatorios
-    @Test
-    void shouldAcceptRandomPositiveStockQuantity() {
-        Random random = new Random(42);
-        product.setStockQuantity(random.nextInt(2, Integer.MAX_VALUE));
+    // Aleatorios y particiones equivalentes
+    @Property(tries = 50)
+    void shouldAcceptRandomPositiveStockQuantity(
+            @ForAll @IntRange(min = 2, max = Integer.MAX_VALUE)
+            int stockQuantity) {
+        product.setStockQuantity(stockQuantity);
         assertTrue(validator.validateProperty(product, "stockQuantity").isEmpty());
     }
 
-    @Test
-    void shouldRejectRandomNegativeStockQuantity() {
-        Random random = new Random(42);
-        product.setStockQuantity(random.nextInt(Integer.MIN_VALUE, -1));
+    @Property(tries = 50)
+    void shouldRejectRandomNegativeStockQuantity(
+            @ForAll @IntRange(min = Integer.MIN_VALUE, max = -2)
+            int stockQuantity) {
+        product.setStockQuantity(stockQuantity);
         assertFalse(validator.validateProperty(product, "stockQuantity").isEmpty());
     }
 
 
     // Price validation tests
-    
-    //Partición equivalente
-    @Test
-    void shouldAcceptPositivePrice() {
-        product.setPrice(new BigDecimal("125.50"));
-        assertTrue(validator.validateProperty(product, "price").isEmpty());
-    }
 
-    //Partición equivalente
-    @Test
-    void shouldRejectNegativePrice() {
-        product.setPrice(new BigDecimal("-25.50"));
-        assertFalse(validator.validateProperty(product, "price").isEmpty());
-    }
-
-    //Partición equivalente
+    // Partición equivalente
     @Test
     void shouldRejectNullPrice() {
         product.setPrice(null);
         assertFalse(validator.validateProperty(product, "price").isEmpty());
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldRejectPriceJustBelowZero() {
         product.setPrice(new BigDecimal("-0.01"));
         assertFalse(validator.validateProperty(product, "price").isEmpty());
     }
 
-    //Valor frontera
+    // Valor frontera
     @Test
     void shouldRejectZeroPrice() {
         product.setPrice(BigDecimal.ZERO);
         assertFalse(validator.validateProperty(product, "price").isEmpty());
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldAcceptPriceJustAboveZero() {
         product.setPrice(new BigDecimal("0.01"));
         assertTrue(validator.validateProperty(product, "price").isEmpty());
     }
 
-    //Aleatorios
-    @Test
-    void shouldAcceptRandomPositivePrice() {
-        Random random = new Random(42);
-        product.setPrice(BigDecimal.valueOf(random.nextLong(2, 1000000), 2));
+    // Aleatorios y particiones equivalentes
+    @Property(tries = 50)
+    void shouldAcceptRandomPositivePrice(
+            @ForAll @LongRange(min = 2, max = 1000000)
+            long priceInCents) {
+        product.setPrice(BigDecimal.valueOf(priceInCents, 2));
         assertTrue(validator.validateProperty(product, "price").isEmpty());
     }
 
-    @Test
-    void shouldRejectRandomNegativePrice() {
-        Random random = new Random(42);
-        product.setPrice(BigDecimal.valueOf(random.nextLong(-1000000, -1), 2));
+    @Property(tries = 50)
+    void shouldRejectRandomNegativePrice(
+            @ForAll @LongRange(min = -1000000, max = -2)
+            long priceInCents) {
+        product.setPrice(BigDecimal.valueOf(priceInCents, 2));
         assertFalse(validator.validateProperty(product, "price").isEmpty());
     }
 
 
     // Minimum stock level validation tests
 
-    //Partición equivalente
-    @Test
-    void shouldAcceptPositiveMinStockLevel() {
-        product.setMinStockLevel(15);
-        assertTrue(validator.validateProperty(product, "minStockLevel").isEmpty());
-    }
-
-    //Partición equivalente
-    @Test
-    void shouldRejectNegativeMinStockLevel() {
-        product.setMinStockLevel(-10);
-        assertFalse(validator.validateProperty(product, "minStockLevel").isEmpty());
-    }
-
-    //Partición equivalente
+    // Partición equivalente
     @Test
     void shouldRejectNullMinStockLevel() {
         product.setMinStockLevel(null);
         assertFalse(validator.validateProperty(product, "minStockLevel").isEmpty());
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldRejectMinStockLevelBelowZero() {
         product.setMinStockLevel(-1);
         assertFalse(validator.validateProperty(product, "minStockLevel").isEmpty());
     }
 
-    //Valor frontera
+    // Valor frontera
     @Test
     void shouldAcceptZeroMinStockLevel() {
         product.setMinStockLevel(0);
         assertTrue(validator.validateProperty(product, "minStockLevel").isEmpty());
     }
 
-    //Próximo a frontera
+    // Próximo a frontera
     @Test
     void shouldAcceptMinStockLevelAboveZero() {
         product.setMinStockLevel(1);
         assertTrue(validator.validateProperty(product, "minStockLevel").isEmpty());
     }
 
-    //Aleatorios
-    @Test
-    void shouldAcceptRandomPositiveMinStockLevel() {
-        Random random = new Random(42);
-        product.setMinStockLevel(random.nextInt(2, Integer.MAX_VALUE));
+    // Aleatorios y particiones equivalentes
+    @Property(tries = 50)
+    void shouldAcceptRandomPositiveMinStockLevel(
+            @ForAll @IntRange(min = 2, max = Integer.MAX_VALUE)
+            int minStockLevel) {
+        product.setMinStockLevel(minStockLevel);
         assertTrue(validator.validateProperty(product, "minStockLevel").isEmpty());
     }
 
-    @Test
-    void shouldRejectRandomNegativeMinStockLevel() {
-        Random random = new Random(42);
-        product.setMinStockLevel(random.nextInt(Integer.MIN_VALUE, -1));
+    @Property(tries = 50)
+    void shouldRejectRandomNegativeMinStockLevel(
+            @ForAll @IntRange(min = Integer.MIN_VALUE, max = -2)
+            int minStockLevel) {
+        product.setMinStockLevel(minStockLevel);
         assertFalse(validator.validateProperty(product, "minStockLevel").isEmpty());
     }
 
 
-    //Tests de constructor vacío
+    // Tests de constructor vacío
     @Test
     void shouldInitializeIdToNullWithDefaultConstructor() {
         Product emptyProduct = new Product();
@@ -341,8 +305,8 @@ class ProductTest {
         assertNull(emptyProduct.getCreatedAt());
     }
 
-    
-    //Tests de constructor de 4 parámetros
+
+    // Tests de constructor de 4 parámetros
     @Test
     void shouldInitializeNameWithFourArgumentConstructor() {
         assertEquals("Monitor 4K", product.getName());
@@ -374,7 +338,7 @@ class ProductTest {
     }
 
 
-    //Tests de constructor de 6 parámetros
+    // Tests de constructor de 6 parámetros
     private Product createCompleteProduct() {
         return new Product(
                 1L,
@@ -427,7 +391,7 @@ class ProductTest {
 
 
     // Getters y setters
-    //Comprobamos que al modificar un atributo mediante su setter, el getter devuelve correctamente el nuevo valor.
+    // Comprobamos que al modificar un atributo mediante su setter, el getter devuelve correctamente el nuevo valor.
     @Test
     void shouldUpdateId() {
         product.setId(42L);
@@ -466,7 +430,6 @@ class ProductTest {
         product.setCreatedAt(date);
         assertEquals(date, product.getCreatedAt());
     }
-
 
 
     // Equals tests
@@ -551,7 +514,7 @@ class ProductTest {
     void shouldBeSymmetric() {
         Product first = createCompleteProduct();
         Product second = createCompleteProduct();
-        assertEquals(first.equals(second), second.equals(first));
+        assertTrue(first.equals(second) && second.equals(first));
     }
 
     @Test
@@ -559,9 +522,9 @@ class ProductTest {
         Product first = createCompleteProduct();
         Product second = createCompleteProduct();
         Product third = createCompleteProduct();
-        assertTrue(!first.equals(second)
-                || !second.equals(third)
-                || first.equals(third));
+        assertTrue(first.equals(second)
+                && second.equals(third)
+                && first.equals(third));
     }
 
     @Test
