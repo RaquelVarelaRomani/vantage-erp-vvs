@@ -1,17 +1,27 @@
 package com.vantage.erp.dto;
 
 import java.math.BigDecimal;
-import java.util.Random;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.constraints.AlphaChars;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.LongRange;
+import net.jqwik.api.constraints.StringLength;
+import net.jqwik.api.lifecycle.BeforeContainer;
+import net.jqwik.api.lifecycle.AfterContainer;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProductRequestDTOTest {
 
@@ -19,12 +29,14 @@ class ProductRequestDTOTest {
     private static Validator validator;
 
     @BeforeAll
+    @BeforeContainer
     static void setUpValidator() {
         validatorFactory = Validation.buildDefaultValidatorFactory();
         validator = validatorFactory.getValidator();
     }
 
     @AfterAll
+    @AfterContainer
     static void closeValidator() {
         validatorFactory.close();
     }
@@ -38,15 +50,7 @@ class ProductRequestDTOTest {
         );
     }
 
-    
     // Name validation tests
-
-    // Partición equivalente
-    @Test
-    void shouldAcceptValidName() {
-        ProductRequestDTO dto = createValidDTO();
-        assertTrue(validator.validateProperty(dto, "name").isEmpty());
-    }
 
     // Partición equivalente
     @Test
@@ -123,44 +127,18 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "name").isEmpty());
     }
 
-    // Aleatorio
-    @Test
-    void shouldAcceptRandomValidName() {
-        Random random = new Random(42);
-
-        int length = random.nextInt(1, 101);
-        StringBuilder name = new StringBuilder();
-
-        for (int i = 0; i < length; i++) {
-            name.append((char) random.nextInt('A', 'Z' + 1));
-        }
+    // Aleatorio y partición equivalente
+    @Property(tries = 50)
+    void shouldAcceptRandomValidName(
+            @ForAll @AlphaChars @StringLength(min = 3, max = 100) String name) {
 
         ProductRequestDTO dto = new ProductRequestDTO(
-                name.toString(), 25, new BigDecimal("299.99"), 10
+                name, 25, new BigDecimal("299.99"), 10
         );
         assertTrue(validator.validateProperty(dto, "name").isEmpty());
     }
 
-
     // Stock quantity validation tests
-
-    // Partición equivalente
-    @Test
-    void shouldAcceptPositiveStockQuantity() {
-        ProductRequestDTO dto = new ProductRequestDTO(
-                "Monitor 4K", 50, new BigDecimal("299.99"), 10
-        );
-        assertTrue(validator.validateProperty(dto, "stockQuantity").isEmpty());
-    }
-
-    // Partición equivalente
-    @Test
-    void shouldRejectNegativeStockQuantity() {
-        ProductRequestDTO dto = new ProductRequestDTO(
-                "Monitor 4K", -25, new BigDecimal("299.99"), 10
-        );
-        assertFalse(validator.validateProperty(dto, "stockQuantity").isEmpty());
-    }
 
     // Partición equivalente
     @Test
@@ -198,11 +176,10 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "stockQuantity").isEmpty());
     }
 
-    // Aleatorios
-    @Test
-    void shouldAcceptRandomPositiveStockQuantity() {
-        Random random = new Random(42);
-        int stockQuantity = random.nextInt(2, Integer.MAX_VALUE);
+    // Aleatorio y particiones equivalentes
+    @Property(tries = 50)
+    void shouldAcceptRandomPositiveStockQuantity(
+            @ForAll @IntRange(min = 2, max = Integer.MAX_VALUE) int stockQuantity) {
 
         ProductRequestDTO dto = new ProductRequestDTO(
                 "Monitor 4K", stockQuantity, new BigDecimal("299.99"), 10
@@ -210,10 +187,9 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "stockQuantity").isEmpty());
     }
 
-    @Test
-    void shouldRejectRandomNegativeStockQuantity() {
-        Random random = new Random(42);
-        int stockQuantity = random.nextInt(Integer.MIN_VALUE, -1);
+    @Property(tries = 50)
+    void shouldRejectRandomNegativeStockQuantity(
+            @ForAll @IntRange(min = Integer.MIN_VALUE, max = -2) int stockQuantity) {
 
         ProductRequestDTO dto = new ProductRequestDTO(
                 "Monitor 4K", stockQuantity, new BigDecimal("299.99"), 10
@@ -221,26 +197,7 @@ class ProductRequestDTOTest {
         assertFalse(validator.validateProperty(dto, "stockQuantity").isEmpty());
     }
 
-
     // Price validation tests
-
-    // Partición equivalente
-    @Test
-    void shouldAcceptPositivePrice() {
-        ProductRequestDTO dto = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("125.50"), 10
-        );
-        assertTrue(validator.validateProperty(dto, "price").isEmpty());
-    }
-
-    // Partición equivalente
-    @Test
-    void shouldRejectNegativePrice() {
-        ProductRequestDTO dto = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("-25.50"), 10
-        );
-        assertFalse(validator.validateProperty(dto, "price").isEmpty());
-    }
 
     // Partición equivalente
     @Test
@@ -278,13 +235,12 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "price").isEmpty());
     }
 
-    // Aleatorios
-    @Test
-    void shouldAcceptRandomPositivePrice() {
-        Random random = new Random(42);
-        BigDecimal price = BigDecimal.valueOf(
-                random.nextLong(2, 1000000), 2
-        );
+    // Aleatorio y particiones equivalentes
+    @Property(tries = 50)
+    void shouldAcceptRandomPositivePrice(
+            @ForAll @LongRange(min = 2, max = 1000000) long priceInCents) {
+
+        BigDecimal price = BigDecimal.valueOf(priceInCents, 2);
 
         ProductRequestDTO dto = new ProductRequestDTO(
                 "Monitor 4K", 25, price, 10
@@ -292,12 +248,11 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "price").isEmpty());
     }
 
-    @Test
-    void shouldRejectRandomNegativePrice() {
-        Random random = new Random(42);
-        BigDecimal price = BigDecimal.valueOf(
-                random.nextLong(-1000000, -1), 2
-        );
+    @Property(tries = 50)
+    void shouldRejectRandomNegativePrice(
+            @ForAll @LongRange(min = -1000000, max = -2) long priceInCents) {
+
+        BigDecimal price = BigDecimal.valueOf(priceInCents, 2);
 
         ProductRequestDTO dto = new ProductRequestDTO(
                 "Monitor 4K", 25, price, 10
@@ -305,26 +260,7 @@ class ProductRequestDTOTest {
         assertFalse(validator.validateProperty(dto, "price").isEmpty());
     }
 
-
     // Minimum stock level validation tests
-
-    // Partición equivalente
-    @Test
-    void shouldAcceptPositiveMinStockLevel() {
-        ProductRequestDTO dto = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("299.99"), 15
-        );
-        assertTrue(validator.validateProperty(dto, "minStockLevel").isEmpty());
-    }
-
-    // Partición equivalente
-    @Test
-    void shouldRejectNegativeMinStockLevel() {
-        ProductRequestDTO dto = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("299.99"), -10
-        );
-        assertFalse(validator.validateProperty(dto, "minStockLevel").isEmpty());
-    }
 
     // Partición equivalente
     @Test
@@ -362,11 +298,10 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "minStockLevel").isEmpty());
     }
 
-    // Aleatorios
-    @Test
-    void shouldAcceptRandomPositiveMinStockLevel() {
-        Random random = new Random(42);
-        int minStockLevel = random.nextInt(2, Integer.MAX_VALUE);
+    // Aleatorio y particiones equivalentes
+    @Property(tries = 50)
+    void shouldAcceptRandomPositiveMinStockLevel(
+            @ForAll @IntRange(min = 2, max = Integer.MAX_VALUE) int minStockLevel) {
 
         ProductRequestDTO dto = new ProductRequestDTO(
                 "Monitor 4K", 25, new BigDecimal("299.99"), minStockLevel
@@ -374,17 +309,15 @@ class ProductRequestDTOTest {
         assertTrue(validator.validateProperty(dto, "minStockLevel").isEmpty());
     }
 
-    @Test
-    void shouldRejectRandomNegativeMinStockLevel() {
-        Random random = new Random(42);
-        int minStockLevel = random.nextInt(Integer.MIN_VALUE, -1);
+    @Property(tries = 50)
+    void shouldRejectRandomNegativeMinStockLevel(
+            @ForAll @IntRange(min = Integer.MIN_VALUE, max = -2) int minStockLevel) {
 
         ProductRequestDTO dto = new ProductRequestDTO(
                 "Monitor 4K", 25, new BigDecimal("299.99"), minStockLevel
         );
         assertFalse(validator.validateProperty(dto, "minStockLevel").isEmpty());
     }
-
 
     // Tests del constructor y métodos de acceso
     @Test
