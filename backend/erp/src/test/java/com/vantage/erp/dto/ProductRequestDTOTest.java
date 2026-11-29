@@ -57,6 +57,36 @@ class ProductRequestDTOTest {
         assertFalse(validator.validateProperty(dto, "name").isEmpty());
     }
 
+    // Partición equivalente: nombre visualmente vacío
+    @Test
+    void shouldRejectNameWithNonBreakingSpaces() {
+        ProductRequestDTO request = new ProductRequestDTO(
+                "\u00A0",
+                25,
+                new BigDecimal("299.99"),
+                10
+        );
+
+        assertFalse(
+                validator.validateProperty(request, "name").isEmpty()
+        );
+    }
+
+    // Partición equivalente: nombre con caracteres invisibles
+    @Test
+    void shouldRejectNameWithZeroWidthSpaces() {
+        ProductRequestDTO request = new ProductRequestDTO(
+                "\u200B",
+                25,
+                new BigDecimal("299.99"),
+                10
+        );
+
+        assertFalse(
+                validator.validateProperty(request, "name").isEmpty()
+        );
+    }
+
     // Próximo a frontera
     @Test
     void shouldRejectEmptyName() {
