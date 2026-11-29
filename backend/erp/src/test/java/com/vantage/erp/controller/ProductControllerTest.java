@@ -4,10 +4,12 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
@@ -22,6 +24,7 @@ import com.vantage.erp.dto.ProductRequestDTO;
 import com.vantage.erp.dto.ProductResponseDTO;
 import com.vantage.erp.service.ProductService;
 import com.vantage.erp.service.ForecastingService;
+import com.vantage.erp.model.ForecastPrediction;
 
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
@@ -463,6 +466,251 @@ class ProductControllerTest {
         assertThrows(
                 DataAccessResourceFailureException.class,
                 () -> productController.updateProduct(10L, productRequest)
+        );
+    }
+
+
+
+
+
+    // getForecast tests
+
+    // Código HTTP 200 OK
+    @Test
+    void shouldReturnOkWhenForecastExists() {
+        ForecastPrediction prediction = mock(ForecastPrediction.class);
+
+        when(forecastingService.predict(10L))
+                .thenReturn(Optional.of(prediction));
+
+        ResponseEntity<ForecastPrediction> result =
+                productController.getForecast(10L);
+
+        assertEquals(HttpStatus.OK, result.getStatusCode());
+    }
+
+    // Partición equivalente: predicción existente
+    @Test
+    void shouldReturnForecastWhenForecastExists() {
+        ForecastPrediction prediction = mock(ForecastPrediction.class);
+
+        when(forecastingService.predict(10L))
+                .thenReturn(Optional.of(prediction));
+
+        ResponseEntity<ForecastPrediction> result =
+                productController.getForecast(10L);
+
+        assertEquals(prediction, result.getBody());
+    }
+
+    // Partición equivalente: predicción no existente
+    @Test
+    void shouldReturnNotFoundWhenForecastDoesNotExist() {
+        when(forecastingService.predict(10L))
+                .thenReturn(Optional.empty());
+
+        ResponseEntity<ForecastPrediction> result =
+                productController.getForecast(10L);
+
+        assertEquals(HttpStatus.NOT_FOUND, result.getStatusCode());
+    }
+
+    @Test
+    void shouldReturnEmptyBodyWhenForecastDoesNotExist() {
+        when(forecastingService.predict(10L))
+                .thenReturn(Optional.empty());
+
+        ResponseEntity<ForecastPrediction> result =
+                productController.getForecast(10L);
+
+        assertNull(result.getBody());
+    }
+
+    // Valor frontera
+    @Test
+    void shouldRequestForecastWithMinimumId() {
+        when(forecastingService.predict(1L))
+                .thenReturn(Optional.empty());
+
+        productController.getForecast(1L);
+
+        verify(forecastingService).predict(1L);
+    }
+
+    // Próximo a frontera
+    @Test
+    void shouldRequestForecastWithIdJustAboveMinimum() {
+        when(forecastingService.predict(2L))
+                .thenReturn(Optional.empty());
+
+        productController.getForecast(2L);
+
+        verify(forecastingService).predict(2L);
+    }
+
+    // Aleatorio y partición equivalente: predicción existente
+    @Property(tries = 50)
+    void shouldReturnForecastWithRandomExistingId(
+            @ForAll @LongRange(min = 3, max = 10000)
+            long id) {
+
+        ForecastPrediction prediction = mock(ForecastPrediction.class);
+
+        when(forecastingService.predict(id))
+                .thenReturn(Optional.of(prediction));
+
+        ResponseEntity<ForecastPrediction> result =
+                productController.getForecast(id);
+
+        assertEquals(prediction, result.getBody());
+    }
+
+    // Aleatorio y partición equivalente: predicción no existente
+    @Property(tries = 50)
+    void shouldReturnNotFoundWithRandomNonExistingForecastId(
+            @ForAll @LongRange(min = 3, max = 10000)
+            long id) {
+
+        when(forecastingService.predict(id))
+                .thenReturn(Optional.empty());
+
+        ResponseEntity<ForecastPrediction> result =
+                productController.getForecast(id);
+
+        assertEquals(HttpStatus.NOT_FOUND, result.getStatusCode());
+    }
+
+    // Caso excepcional, propagación de excepciones del servicio
+    @Test
+    void shouldPropagateServiceExceptionWhenGettingForecast() {
+        when(forecastingService.predict(10L))
+                .thenThrow(new RuntimeException("Forecast error"));
+
+        assertThrows(
+                RuntimeException.class,
+                () -> productController.getForecast(10L)
+        );
+    }
+
+
+
+
+    // getForecastSummary tests
+
+    // Código HTTP 200 OK
+    @Test
+    void shouldReturnOkWhenGettingForecastSummary() {
+        when(forecastingService.forecastSummary())
+                .thenReturn(List.of());
+
+        ResponseEntity<List<ForecastPrediction>> result =
+                productController.getForecastSummary();
+
+        assertEquals(HttpStatus.OK, result.getStatusCode());
+    }
+
+    // Valor frontera
+    @Test
+    void shouldReturnEmptyForecastSummary() {
+        when(forecastingService.forecastSummary())
+                .thenReturn(List.of());
+
+        ResponseEntity<List<ForecastPrediction>> result =
+                productController.getForecastSummary();
+
+        assertEquals(List.of(), result.getBody());
+    }
+
+    // Próximo a frontera
+    @Test
+    void shouldReturnForecastSummaryWithOnePrediction() {
+        ForecastPrediction prediction = mock(ForecastPrediction.class);
+
+        when(forecastingService.forecastSummary())
+                .thenReturn(List.of(prediction));
+
+        ResponseEntity<List<ForecastPrediction>> result =
+                productController.getForecastSummary();
+
+        assertEquals(List.of(prediction), result.getBody());
+    }
+
+    // Aleatorio y partición equivalente: varias predicciones
+    @Property(tries = 50)
+    void shouldReturnForecastSummaryWithRandomNumberOfPredictions(
+            @ForAll @IntRange(min = 2, max = 100)
+            int numberOfPredictions) {
+
+        List<ForecastPrediction> predictions = new ArrayList<>();
+
+        for (int i = 0; i < numberOfPredictions; i++) {
+            predictions.add(mock(ForecastPrediction.class));
+        }
+
+        when(forecastingService.forecastSummary())
+                .thenReturn(predictions);
+
+        ResponseEntity<List<ForecastPrediction>> result =
+                productController.getForecastSummary();
+
+        assertEquals(predictions, result.getBody());
+    }
+
+    // Caso excepcional, propagación de excepciones del servicio
+    @Test
+    void shouldPropagateServiceExceptionWhenGettingForecastSummary() {
+        when(forecastingService.forecastSummary())
+                .thenThrow(new RuntimeException("Forecast error"));
+
+        assertThrows(
+                RuntimeException.class,
+                () -> productController.getForecastSummary()
+        );
+    }
+
+
+
+
+
+    // deleteProduct tests
+
+    // Partición equivalente: eliminación correcta, código HTTP 204 No Content
+    @Test
+    void shouldReturnNoContentWhenDeletingProduct() {
+        ResponseEntity<Void> result =
+                productController.deleteProduct(10L);
+
+        assertEquals(HttpStatus.NO_CONTENT, result.getStatusCode());
+    }
+
+    @Test
+    void shouldReturnEmptyBodyWhenDeletingProduct() {
+        ResponseEntity<Void> result =
+                productController.deleteProduct(10L);
+
+        assertNull(result.getBody());
+    }
+
+    // Aleatorio y partición equivalente
+    @Property(tries = 50)
+    void shouldDeleteProductWithCorrectId(
+            @ForAll @LongRange(min = 1, max = 10000)
+            long id) {
+
+        productController.deleteProduct(id);
+
+        verify(productService).deleteById(id);
+    }
+
+    // Caso excepcional, propagación de excepciones del servicio
+    @Test
+    void shouldPropagateServiceExceptionWhenDeletingProduct() {
+        doThrow(new RuntimeException("Database error"))
+                .when(productService).deleteById(10L);
+
+        assertThrows(
+                RuntimeException.class,
+                () -> productController.deleteProduct(10L)
         );
     }
 }
