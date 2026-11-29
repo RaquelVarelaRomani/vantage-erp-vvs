@@ -7,32 +7,32 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.dao.DataAccessResourceFailureException;
 
 import com.vantage.erp.dto.ProductRequestDTO;
 import com.vantage.erp.dto.ProductResponseDTO;
-import com.vantage.erp.service.ProductService;
-import com.vantage.erp.service.ForecastingService;
 import com.vantage.erp.model.ForecastPrediction;
+import com.vantage.erp.service.ForecastingService;
+import com.vantage.erp.service.ProductService;
 
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
+import net.jqwik.api.constraints.AlphaChars;
 import net.jqwik.api.constraints.IntRange;
-import net.jqwik.api.lifecycle.BeforeTry;
 import net.jqwik.api.constraints.LongRange;
 import net.jqwik.api.constraints.StringLength;
-import net.jqwik.api.constraints.AlphaChars;
+import net.jqwik.api.lifecycle.BeforeTry;
 
 class ProductControllerTest {
 
@@ -70,10 +70,9 @@ class ProductControllerTest {
         );
     }
 
-
     // getAllProducts tests
 
-    //Código HTTP 200 OK
+    // Código HTTP 200 OK
     @Test
     void shouldReturnOkWhenGettingAllProducts() {
         when(productService.findAll())
@@ -109,33 +108,10 @@ class ProductControllerTest {
         assertEquals(List.of(productResponse), result.getBody());
     }
 
-    // Próximo a frontera
-    @Test
-    void shouldReturnTwoProductsWhenTwoExist() {
-        ProductResponseDTO secondProduct = new ProductResponseDTO(
-                11L,
-                "Keyboard",
-                15,
-                new BigDecimal("49.99"),
-                5,
-                productResponse.createdAt()
-        );
-
-        List<ProductResponseDTO> products =
-                List.of(productResponse, secondProduct);
-
-        when(productService.findAll()).thenReturn(products);
-
-        ResponseEntity<List<ProductResponseDTO>> result =
-                productController.getAllProducts();
-
-        assertEquals(products, result.getBody());
-    }
-
     // Aleatorio y partición equivalente: varios productos
     @Property(tries = 50)
     void shouldReturnRandomNumberOfProducts(
-            @ForAll @IntRange(min = 3, max = 100)
+            @ForAll @IntRange(min = 2, max = 100)
             int numberOfProducts) {
 
         List<ProductResponseDTO> products = new ArrayList<>();
@@ -165,18 +141,26 @@ class ProductControllerTest {
     @Test
     void shouldPropagateServiceExceptionWhenGettingAllProducts() {
         when(productService.findAll())
-                .thenThrow(new RuntimeException("Database error"));
+                .thenThrow(new DataAccessResourceFailureException("Database error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productController.getAllProducts()
         );
     }
 
-
-
-
     // createProduct tests
+
+    // Comportamiento actual: HTTP 200 OK (la recomendación HTTP 201 se comprueba aparte)
+    @Test
+    void shouldReturnOkWhenCreatingProduct() {
+        when(productService.save(productRequest)).thenReturn(productResponse);
+
+        ResponseEntity<ProductResponseDTO> result =
+                productController.createProduct(productRequest);
+
+        assertEquals(HttpStatus.OK, result.getStatusCode());
+    }
 
     // Recomendación del estándar HTTP: RFC 9110
     @Test
@@ -212,52 +196,12 @@ class ProductControllerTest {
         verify(productService).save(productRequest);
     }
 
-    // Valor frontera
-    @Test
-    void shouldCreateProductWithZeroStockQuantity() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 0, new BigDecimal("299.99"), 10
-        );
-
-        ProductResponseDTO expected = new ProductResponseDTO(
-                10L, "Monitor 4K", 0, new BigDecimal("299.99"),
-                10, productResponse.createdAt()
-        );
-
-        when(productService.save(request)).thenReturn(expected);
-
-        ResponseEntity<ProductResponseDTO> result =
-                productController.createProduct(request);
-
-        assertEquals(expected, result.getBody());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldCreateProductWithStockQuantityOfOne() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 1, new BigDecimal("299.99"), 10
-        );
-
-        ProductResponseDTO expected = new ProductResponseDTO(
-                10L, "Monitor 4K", 1, new BigDecimal("299.99"),
-                10, productResponse.createdAt()
-        );
-
-        when(productService.save(request)).thenReturn(expected);
-
-        ResponseEntity<ProductResponseDTO> result =
-                productController.createProduct(request);
-
-        assertEquals(expected, result.getBody());
-    }
-
     // Aleatorio y partición equivalente: creación válida
     @Property(tries = 50)
     void shouldCreateProductWithRandomValidData(
             @ForAll @AlphaChars @StringLength(min = 1, max = 100)
             String name,
-            @ForAll @IntRange(min = 2, max = 10000)
+            @ForAll @IntRange(min = 0, max = 10000)
             int stockQuantity,
             @ForAll @LongRange(min = 1, max = 1000000)
             long priceInCents,
@@ -294,16 +238,13 @@ class ProductControllerTest {
     @Test
     void shouldPropagateServiceExceptionWhenCreatingProduct() {
         when(productService.save(productRequest))
-                .thenThrow(new RuntimeException("Database error"));
+                .thenThrow(new DataAccessResourceFailureException("Database error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productController.createProduct(productRequest)
         );
     }
-
-
-
 
     // updateProduct tests
 
@@ -341,48 +282,6 @@ class ProductControllerTest {
         verify(productService).update(10L, productRequest);
     }
 
-    // Valor frontera
-    @Test
-    void shouldUpdateProductWithZeroStockQuantity() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 0, new BigDecimal("299.99"), 10
-        );
-
-        ProductResponseDTO expected = new ProductResponseDTO(
-                10L, "Monitor 4K", 0, new BigDecimal("299.99"),
-                10, productResponse.createdAt()
-        );
-
-        when(productService.update(10L, request))
-                .thenReturn(expected);
-
-        ResponseEntity<ProductResponseDTO> result =
-                productController.updateProduct(10L, request);
-
-        assertEquals(expected, result.getBody());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldUpdateProductWithStockQuantityOfOne() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 1, new BigDecimal("299.99"), 10
-        );
-
-        ProductResponseDTO expected = new ProductResponseDTO(
-                10L, "Monitor 4K", 1, new BigDecimal("299.99"),
-                10, productResponse.createdAt()
-        );
-
-        when(productService.update(10L, request))
-                .thenReturn(expected);
-
-        ResponseEntity<ProductResponseDTO> result =
-                productController.updateProduct(10L, request);
-
-        assertEquals(expected, result.getBody());
-    }
-
     // Aleatorio y partición equivalente: producto existente
     @Property(tries = 50)
     void shouldUpdateProductWithRandomValidData(
@@ -390,7 +289,7 @@ class ProductControllerTest {
             long id,
             @ForAll @AlphaChars @StringLength(min = 1, max = 100)
             String name,
-            @ForAll @IntRange(min = 2, max = 10000)
+            @ForAll @IntRange(min = 0, max = 10000)
             int stockQuantity,
             @ForAll @LongRange(min = 1, max = 1000000)
             long priceInCents,
@@ -463,15 +362,11 @@ class ProductControllerTest {
                         "Database connection failed"
                 ));
 
-        assertThrows(
+        assertThrowsExactly(
                 DataAccessResourceFailureException.class,
                 () -> productController.updateProduct(10L, productRequest)
         );
     }
-
-
-
-
 
     // getForecast tests
 
@@ -526,32 +421,20 @@ class ProductControllerTest {
         assertNull(result.getBody());
     }
 
-    // Valor frontera
-    @Test
-    void shouldRequestForecastWithMinimumId() {
-        when(forecastingService.predict(1L))
-                .thenReturn(Optional.empty());
+    // Aleatorio: interacción con el servicio para una predicción inexistente
+    @Property(tries = 50)
+    void shouldRequestForecastWithCorrectId(
+            @ForAll @LongRange(min = 1, max = 10000) long id) {
 
-        productController.getForecast(1L);
+        productController.getForecast(id);
 
-        verify(forecastingService).predict(1L);
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldRequestForecastWithIdJustAboveMinimum() {
-        when(forecastingService.predict(2L))
-                .thenReturn(Optional.empty());
-
-        productController.getForecast(2L);
-
-        verify(forecastingService).predict(2L);
+        verify(forecastingService).predict(id);
     }
 
     // Aleatorio y partición equivalente: predicción existente
     @Property(tries = 50)
     void shouldReturnForecastWithRandomExistingId(
-            @ForAll @LongRange(min = 3, max = 10000)
+            @ForAll @LongRange(min = 1, max = 10000)
             long id) {
 
         ForecastPrediction prediction = mock(ForecastPrediction.class);
@@ -568,7 +451,7 @@ class ProductControllerTest {
     // Aleatorio y partición equivalente: predicción no existente
     @Property(tries = 50)
     void shouldReturnNotFoundWithRandomNonExistingForecastId(
-            @ForAll @LongRange(min = 3, max = 10000)
+            @ForAll @LongRange(min = 1, max = 10000)
             long id) {
 
         when(forecastingService.predict(id))
@@ -584,16 +467,13 @@ class ProductControllerTest {
     @Test
     void shouldPropagateServiceExceptionWhenGettingForecast() {
         when(forecastingService.predict(10L))
-                .thenThrow(new RuntimeException("Forecast error"));
+                .thenThrow(new IllegalStateException("Forecast error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                IllegalStateException.class,
                 () -> productController.getForecast(10L)
         );
     }
-
-
-
 
     // getForecastSummary tests
 
@@ -660,17 +540,13 @@ class ProductControllerTest {
     @Test
     void shouldPropagateServiceExceptionWhenGettingForecastSummary() {
         when(forecastingService.forecastSummary())
-                .thenThrow(new RuntimeException("Forecast error"));
+                .thenThrow(new IllegalStateException("Forecast error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                IllegalStateException.class,
                 () -> productController.getForecastSummary()
         );
     }
-
-
-
-
 
     // deleteProduct tests
 
@@ -705,11 +581,11 @@ class ProductControllerTest {
     // Caso excepcional, propagación de excepciones del servicio
     @Test
     void shouldPropagateServiceExceptionWhenDeletingProduct() {
-        doThrow(new RuntimeException("Database error"))
+        doThrow(new DataAccessResourceFailureException("Database error"))
                 .when(productService).deleteById(10L);
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productController.deleteProduct(10L)
         );
     }
