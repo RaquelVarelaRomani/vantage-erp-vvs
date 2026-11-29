@@ -1,7 +1,6 @@
 package com.vantage.erp.service;
 
 import java.math.BigDecimal;
-import java.util.Random;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,37 +10,44 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.ArgumentCaptor;
-import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import com.vantage.erp.model.Product;
 import com.vantage.erp.repository.ProductRepository;
 import com.vantage.erp.dto.ProductResponseDTO;
 import com.vantage.erp.dto.ProductRequestDTO;
 
-@ExtendWith(MockitoExtension.class)
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Property;
+import net.jqwik.api.constraints.AlphaChars;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.LongRange;
+import net.jqwik.api.constraints.StringLength;
+import net.jqwik.api.lifecycle.BeforeTry;
+
 class ProductServiceTest {
 
-    @Mock
     private ProductRepository productRepository;
 
-    @InjectMocks
     private ProductService productService;
 
     private Product product;
 
     @BeforeEach
+    @BeforeTry
     void setUp() {
+        productRepository = mock(ProductRepository.class);
+        productService = new ProductService(productRepository);
+
         product = new Product(
                 "Monitor 4K",
                 25,
@@ -73,10 +79,9 @@ class ProductServiceTest {
         );
     }
 
-
     // isStockCritical tests
 
-    //Partición equivalente
+    // Partición equivalente: prueba original
     @Test
     void shouldReturnTrueWhenStockIsAtOrBelowMinimumLevel() {
         Product testProduct = new Product();
@@ -86,7 +91,7 @@ class ProductServiceTest {
         assertTrue(productService.isStockCritical(testProduct));
     }
 
-    //Partición equivalente
+    // Partición equivalente: prueba original
     @Test
     void shouldReturnFalseWhenStockIsAboveMinimumLevel() {
         Product testProduct = new Product();
@@ -96,7 +101,7 @@ class ProductServiceTest {
         assertFalse(productService.isStockCritical(testProduct));
     }
 
-    // Partición equivalente: cantidad de stock nula
+    // Hallazgo documentado: cantidad de stock nula
     @Test
     void shouldReturnFalseWhenStockQuantityIsNull() {
         product.setStockQuantity(null);
@@ -104,7 +109,7 @@ class ProductServiceTest {
         assertFalse(productService.isStockCritical(product));
     }
 
-    // Partición equivalente: nivel mínimo de stock nulo
+    // Hallazgo documentado: nivel mínimo nulo
     @Test
     void shouldReturnFalseWhenMinStockLevelIsNull() {
         product.setMinStockLevel(null);
@@ -112,7 +117,7 @@ class ProductServiceTest {
         assertFalse(productService.isStockCritical(product));
     }
 
-    // Partición equivalente
+    // Partición equivalente: producto nulo
     @Test
     void shouldReturnFalseWhenProductIsNull() {
         assertFalse(productService.isStockCritical(null));
@@ -172,30 +177,29 @@ class ProductServiceTest {
         assertFalse(productService.isStockCritical(product));
     }
 
-    // Aleatorios
-    @Test
-    void shouldReturnTrueWhenRandomStockIsBelowMinimumLevel() {
-        Random random = new Random(42);
-
-        product.setStockQuantity(random.nextInt(1, 99));
-        product.setMinStockLevel(100);
-
+    // Aleatorio y partición equivalente: stock inferior al mínimo
+    @Property(tries = 50)
+    void shouldReturnTrueWhenRandomStockIsBelowMinimumLevel(
+            @ForAll @IntRange(min = 0, max = Integer.MAX_VALUE - 1) int stock,
+            @ForAll @IntRange(min = 1, max = 1000) int difference) {
+        int minimum = stock + Math.min(difference, Integer.MAX_VALUE - stock);
+        product.setStockQuantity(stock);
+        product.setMinStockLevel(minimum);
         assertTrue(productService.isStockCritical(product));
     }
 
-    @Test
-    void shouldReturnFalseWhenRandomStockIsAboveMinimumLevel() {
-        Random random = new Random(42);
-
-        product.setStockQuantity(random.nextInt(102, Integer.MAX_VALUE));
-        product.setMinStockLevel(100);
-
+    // Aleatorio y partición equivalente: stock superior al mínimo
+    @Property(tries = 50)
+    void shouldReturnFalseWhenRandomStockIsAboveMinimumLevel(
+            @ForAll @IntRange(min = 0, max = Integer.MAX_VALUE - 1) int minimum,
+            @ForAll @IntRange(min = 1, max = 1000) int difference) {
+        int stock = minimum + Math.min(difference, Integer.MAX_VALUE - minimum);
+        product.setStockQuantity(stock);
+        product.setMinStockLevel(minimum);
         assertFalse(productService.isStockCritical(product));
     }
 
-
-
-    //findAll tests
+    // findAll tests
 
     // Valor frontera
     @Test
@@ -211,779 +215,217 @@ class ProductServiceTest {
     @Test
     void shouldReturnOneProductWhenOnlyOneExists() {
         when(productRepository.findAll()).thenReturn(List.of(product));
-
-        List<ProductResponseDTO> result = productService.findAll();
-
-        assertEquals(1, result.size());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldReturnTwoProductsWhenTwoExist() {
-        Product secondProduct = new Product(
-                "Keyboard", 15, new BigDecimal("49.99"), 5
+        ProductResponseDTO expected = new ProductResponseDTO(
+                10L, "Monitor 4K", 25, new BigDecimal("299.99"), 10,
+                product.getCreatedAt()
         );
-        secondProduct.setId(11L);
-
-        when(productRepository.findAll()).thenReturn(
-                List.of(product, secondProduct)
-        );
-
-        List<ProductResponseDTO> result = productService.findAll();
-
-        assertEquals(2, result.size());
+        assertEquals(List.of(expected), productService.findAll());
     }
 
     // Aleatorio y partición equivalente: varios productos
-    @Test
-    void shouldReturnRandomNumberOfProducts() {
-        Random random = new Random(42);
-        int numberOfProducts = random.nextInt(3, 101);
-
+    @Property(tries = 50)
+    void shouldReturnRandomNumberOfProducts(
+            @ForAll @IntRange(min = 2, max = 100) int numberOfProducts) {
         List<Product> products = new ArrayList<>();
+        List<ProductResponseDTO> expected = new ArrayList<>();
 
         for (int i = 0; i < numberOfProducts; i++) {
-            Product newProduct = new Product(
-                    "Product " + i,
-                    25,
-                    new BigDecimal("299.99"),
-                    10
-            );
-
-            newProduct.setId((long) i + 1);
-            products.add(newProduct);
+            long id = i + 1L;
+            String name = "Product " + i;
+            int stock = i + 20;
+            BigDecimal price = BigDecimal.valueOf(1000L + i, 2);
+            int minimum = i + 5;
+            OffsetDateTime date = product.getCreatedAt().minusDays(i);
+            Product item = new Product(name, stock, price, minimum);
+            item.setId(id);
+            item.setCreatedAt(date);
+            products.add(item);
+            expected.add(new ProductResponseDTO(id, name, stock, price, minimum, date));
         }
 
         when(productRepository.findAll()).thenReturn(products);
-
-        List<ProductResponseDTO> result = productService.findAll();
-
-        assertEquals(numberOfProducts, result.size());
+        assertEquals(expected, productService.findAll());
     }
 
-    // Caso excepcional, propagación de excepciones del repositorio
+    // Caso excepcional
     @Test
     void shouldPropagateRepositoryExceptionWhenFindingAll() {
         when(productRepository.findAll())
-                .thenThrow(new RuntimeException("Database error"));
+                .thenThrow(new DataAccessResourceFailureException("Database error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productService.findAll()
         );
     }
 
-
-
-    // Conversión de Product a ProductResponseDTO
-
-    @Test
-    void shouldPreserveProductIdWhenFindingAll() {
-        when(productRepository.findAll()).thenReturn(List.of(product));
-
-        ProductResponseDTO result = productService.findAll().get(0);
-
-        assertEquals(10L, result.id());
-    }
-
-    @Test
-    void shouldPreserveProductNameWhenFindingAll() {
-        when(productRepository.findAll()).thenReturn(List.of(product));
-
-        ProductResponseDTO result = productService.findAll().get(0);
-
-        assertEquals("Monitor 4K", result.name());
-    }
-
-    @Test
-    void shouldPreserveStockQuantityWhenFindingAll() {
-        when(productRepository.findAll()).thenReturn(List.of(product));
-
-        ProductResponseDTO result = productService.findAll().get(0);
-
-        assertEquals(25, result.stockQuantity());
-    }
-
-    @Test
-    void shouldPreservePriceWhenFindingAll() {
-        when(productRepository.findAll()).thenReturn(List.of(product));
-
-        ProductResponseDTO result = productService.findAll().get(0);
-
-        assertEquals(new BigDecimal("299.99"), result.price());
-    }
-
-    @Test
-    void shouldPreserveMinStockLevelWhenFindingAll() {
-        when(productRepository.findAll()).thenReturn(List.of(product));
-
-        ProductResponseDTO result = productService.findAll().get(0);
-
-        assertEquals(10, result.minStockLevel());
-    }
-
-    @Test
-    void shouldPreserveCreatedAtWhenFindingAll() {
-        when(productRepository.findAll()).thenReturn(List.of(product));
-
-        ProductResponseDTO result = productService.findAll().get(0);
-
-        assertEquals(
-                OffsetDateTime.parse("2026-11-28T10:00:00+01:00"),
-                result.createdAt()
-        );
-    }
-
-    @Test
-    void shouldReturnCorrectProductsWhenFindingAll() {
-        Product secondProduct = new Product(
-                "Keyboard", 15, new BigDecimal("49.99"), 5
-        );
-        secondProduct.setId(11L);
-
-        when(productRepository.findAll()).thenReturn(
-                List.of(product, secondProduct)
-        );
-
-        List<Long> resultIds = productService.findAll().stream()
-                .map(ProductResponseDTO::id)
-                .toList();
-
-        assertEquals(List.of(10L, 11L), resultIds);
-    }
-
-
-
-
     // findById tests
 
-    // Valor frontera
-    @Test
-    void shouldReturnProductWithMinimumId() {
-        product.setId(1L);
-
-        when(productRepository.findById(1L))
-                .thenReturn(Optional.of(product));
-
-        Optional<Product> result = productService.findById(1L);
-
-        assertEquals(Optional.of(product), result);
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldReturnProductWithIdJustAboveMinimum() {
-        product.setId(2L);
-
-        when(productRepository.findById(2L))
-                .thenReturn(Optional.of(product));
-
-        Optional<Product> result = productService.findById(2L);
-
-        assertEquals(Optional.of(product), result);
-    }
-
-    // Aleatorios y particiones equivalentes: id existente y no existente
-    @Test
-    void shouldReturnProductWithRandomExistingId() {
-        Random random = new Random(42);
-        long id = random.nextLong(3, Long.MAX_VALUE);
-
+    // Aleatorio y partición equivalente: producto existente
+    @Property(tries = 50)
+    void shouldReturnProductWithRandomExistingId(
+            @ForAll @LongRange(min = 1, max = Long.MAX_VALUE) long id) {
         product.setId(id);
-
-        when(productRepository.findById(id))
-                .thenReturn(Optional.of(product));
-
-        Optional<Product> result = productService.findById(id);
-
-        assertEquals(Optional.of(product), result);
+        when(productRepository.findById(id)).thenReturn(Optional.of(product));
+        assertEquals(Optional.of(product), productService.findById(id));
     }
 
-    @Test
-    void shouldReturnEmptyWithRandomNonExistingId() {
-        Random random = new Random(42);
-        long id = random.nextLong(3, Long.MAX_VALUE);
-
-        when(productRepository.findById(id))
-                .thenReturn(Optional.empty());
-
-        Optional<Product> result = productService.findById(id);
-
-        assertTrue(result.isEmpty());
+    // Aleatorio y partición equivalente: producto inexistente
+    @Property(tries = 50)
+    void shouldReturnEmptyWithRandomNonExistingId(
+            @ForAll @LongRange(min = 1, max = Long.MAX_VALUE) long id) {
+        when(productRepository.findById(id)).thenReturn(Optional.empty());
+        assertTrue(productService.findById(id).isEmpty());
     }
 
-    // Interacción con el repositorio, comprueba que el servicio consulta el ID correcto en el repositorio
-    @Test
-    void shouldSearchRepositoryWithCorrectId() {
-        Random random = new Random(42);
-        long id = random.nextLong(1, Long.MAX_VALUE);
-
+    // Aleatorio: interacción con el repositorio
+    @Property(tries = 50)
+    void shouldSearchRepositoryWithCorrectId(
+            @ForAll @LongRange(min = 1, max = Long.MAX_VALUE) long id) {
         productService.findById(id);
-
         verify(productRepository).findById(id);
     }
 
-    // Caso excepcional, propagación de excepciones del repositorio
+    // Caso excepcional
     @Test
     void shouldPropagateRepositoryExceptionWhenFindingById() {
         when(productRepository.findById(10L))
-                .thenThrow(new RuntimeException("Database error"));
+                .thenThrow(new DataAccessResourceFailureException("Database error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productService.findById(10L)
         );
     }
 
-
-
     // save tests
 
-    // Conversión de ProductRequestDTO a Product
-    @Test
-    void shouldPreserveNameWhenSaving() {
-        ProductRequestDTO request = createValidRequestDTO();
-
-        when(productRepository.save(any(Product.class)))
-                .thenReturn(product);
-
-        productService.save(request);
-
-        ArgumentCaptor<Product> captor =
-                ArgumentCaptor.forClass(Product.class);
-
-        verify(productRepository).save(captor.capture());
-
-        assertEquals(request.name(), captor.getValue().getName());
-    }
-
-     @Test
-    void shouldPreserveStockQuantityWhenSaving() {
-        ProductRequestDTO request = createValidRequestDTO();
-
-        when(productRepository.save(any(Product.class)))
-                .thenReturn(product);
-
-        productService.save(request);
-
-        ArgumentCaptor<Product> captor =
-                ArgumentCaptor.forClass(Product.class);
-
-        verify(productRepository).save(captor.capture());
-
-        assertEquals(
-                request.stockQuantity(),
-                captor.getValue().getStockQuantity()
-        );
-    }
-
-    @Test
-    void shouldPreservePriceWhenSaving() {
-        ProductRequestDTO request = createValidRequestDTO();
-
-        when(productRepository.save(any(Product.class)))
-                .thenReturn(product);
-
-        productService.save(request);
-
-        ArgumentCaptor<Product> captor =
-                ArgumentCaptor.forClass(Product.class);
-
-        verify(productRepository).save(captor.capture());
-
-        assertEquals(request.price(), captor.getValue().getPrice());
-    }
-
-    @Test
-    void shouldPreserveMinStockLevelWhenSaving() {
-        ProductRequestDTO request = createValidRequestDTO();
-
-        when(productRepository.save(any(Product.class)))
-                .thenReturn(product);
-
-        productService.save(request);
-
-        ArgumentCaptor<Product> captor =
-                ArgumentCaptor.forClass(Product.class);
-
-        verify(productRepository).save(captor.capture());
-
-        assertEquals(
-                request.minStockLevel(),
-                captor.getValue().getMinStockLevel()
-        );
-    }
-
-    // Valor frontera
-    @Test
-    void shouldSaveProductWithZeroStockQuantity() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 0, new BigDecimal("299.99"), 10
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(0, result.stockQuantity());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldSaveProductWithStockQuantityOfOne() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 1, new BigDecimal("299.99"), 10
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(1, result.stockQuantity());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldSaveProductWithSmallPositivePrice() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("0.01"), 10
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(new BigDecimal("0.01"), result.price());
-    }
-
-    // Valor frontera
-    @Test
-    void shouldSaveProductWithZeroMinStockLevel() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("299.99"), 0
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(0, result.minStockLevel());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldSaveProductWithMinStockLevelOfOne() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Monitor 4K", 25, new BigDecimal("299.99"), 1
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(1, result.minStockLevel());
-    }
-
-    // Valor frontera
-    @Test
-    void shouldSaveProductWithSingleCharacterName() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "A", 25, new BigDecimal("299.99"), 10
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals("A", result.name());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldSaveProductWithTwoCharacterName() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "AB", 25, new BigDecimal("299.99"), 10
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals("AB", result.name());
-    }
-
-    // Aleatorio y partición equivalente: producto válido
-    @Test
-    void shouldSaveProductWithRandomValidData() {
-        Random random = new Random(42);
-
-        int length = random.nextInt(2, 101);
-        StringBuilder name = new StringBuilder();
-
-        for (int i = 0; i < length; i++) {
-            name.append((char) random.nextInt('A', 'Z' + 1));
-        }
-
-        int stockQuantity = random.nextInt(2, 1000);
-        BigDecimal price = BigDecimal.valueOf(
-                random.nextLong(2, 1000000), 2
-        );
-        int minStockLevel = random.nextInt(2, 100);
-
-        ProductRequestDTO request = new ProductRequestDTO(
-                name.toString(), stockQuantity, price, minStockLevel
-        );
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> {
-                    Product savedProduct = invocation.getArgument(0);
-                    savedProduct.setId(10L);
-                    savedProduct.setCreatedAt(product.getCreatedAt());
-                    return savedProduct;
-                });
-
+    // Aleatorio y partición equivalente: conversión y respuesta del guardado
+    @Property(tries = 50)
+    void shouldSaveProductWithRandomValidData(
+            @ForAll @AlphaChars @StringLength(min = 1, max = 100) String name,
+            @ForAll @IntRange(min = 0, max = Integer.MAX_VALUE) int stockQuantity,
+            @ForAll @LongRange(min = 1, max = 1000000) long priceInCents,
+            @ForAll @IntRange(min = 0, max = Integer.MAX_VALUE) int minStockLevel) {
+        BigDecimal price = BigDecimal.valueOf(priceInCents, 2);
+        ProductRequestDTO request = new ProductRequestDTO(name, stockQuantity, price, minStockLevel);
+        OffsetDateTime date = product.getCreatedAt();
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+            Product saved = invocation.getArgument(0);
+            saved.setId(10L);
+            saved.setCreatedAt(date);
+            return saved;
+        });
         ProductResponseDTO expected = new ProductResponseDTO(
-                10L, name.toString(), stockQuantity, price,
-                minStockLevel, product.getCreatedAt()
+                10L, name, stockQuantity, price, minStockLevel, date
         );
-
         assertEquals(expected, productService.save(request));
     }
 
+    // Valores frontera del dominio de entrada
     @Test
-    void shouldReturnGeneratedIdWhenSaving() {
-        ProductRequestDTO request = createValidRequestDTO();
-
-        when(productRepository.save(any(Product.class)))
-                .thenReturn(product);
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(10L, result.id());
+    void shouldSaveProductWithBoundaryValues() {
+        ProductRequestDTO request = new ProductRequestDTO("A", 0, new BigDecimal("0.01"), 0);
+        OffsetDateTime date = product.getCreatedAt();
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+            Product saved = invocation.getArgument(0);
+            saved.setId(10L);
+            saved.setCreatedAt(date);
+            return saved;
+        });
+        ProductResponseDTO expected = new ProductResponseDTO(
+                10L, "A", 0, new BigDecimal("0.01"), 0, date
+        );
+        assertEquals(expected, productService.save(request));
     }
 
+    // Respuesta del repositorio tras persistir
     @Test
-    void shouldReturnCreatedAtWhenSaving() {
+    void shouldReturnProductActuallySavedByRepository() {
         ProductRequestDTO request = createValidRequestDTO();
-
-        when(productRepository.save(any(Product.class)))
-                .thenReturn(product);
-
-        ProductResponseDTO result = productService.save(request);
-
-        assertEquals(product.getCreatedAt(), result.createdAt());
+        Product persisted = new Product("Persisted monitor", 26, new BigDecimal("300.00"), 11);
+        persisted.setId(42L);
+        persisted.setCreatedAt(product.getCreatedAt().plusSeconds(1));
+        when(productRepository.save(any(Product.class))).thenReturn(persisted);
+        ProductResponseDTO expected = new ProductResponseDTO(
+                42L, "Persisted monitor", 26, new BigDecimal("300.00"), 11, persisted.getCreatedAt()
+        );
+        assertEquals(expected, productService.save(request));
     }
 
-    // Caso excepcional, propagación de excepciones del repositorio
+    // Caso excepcional
     @Test
     void shouldPropagateRepositoryExceptionWhenSaving() {
         ProductRequestDTO request = createValidRequestDTO();
 
         when(productRepository.save(any(Product.class)))
-                .thenThrow(new RuntimeException("Database error"));
+                .thenThrow(new DataAccessResourceFailureException("Database error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productService.save(request)
         );
     }
 
-
-
     // update tests
 
-    // Actualización de los atributos
-
-    @Test
-    void shouldUpdateProductName() {
-        ProductRequestDTO request = createUpdatedRequestDTO();
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(request.name(), result.name());
-    }
-
-    @Test
-    void shouldUpdateProductStockQuantity() {
-        ProductRequestDTO request = createUpdatedRequestDTO();
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(request.stockQuantity(), result.stockQuantity());
-    }
-
-    @Test
-    void shouldUpdateProductPrice() {
-        ProductRequestDTO request = createUpdatedRequestDTO();
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(request.price(), result.price());
-    }
-
-    @Test
-    void shouldUpdateProductMinStockLevel() {
-        ProductRequestDTO request = createUpdatedRequestDTO();
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(request.minStockLevel(), result.minStockLevel());
-    }
-
-    @Test
-    void shouldPreserveProductIdWhenUpdating() {
-        ProductRequestDTO request = createUpdatedRequestDTO();
-        Long originalId = product.getId();
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(originalId, result.id());
-    }
-
-    @Test
-    void shouldPreserveCreatedAtWhenUpdating() {
-        ProductRequestDTO request = createUpdatedRequestDTO();
-        OffsetDateTime originalCreatedAt = product.getCreatedAt();
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(originalCreatedAt, result.createdAt());
-    }
-
-    // Valor frontera
-    @Test
-    void shouldUpdateProductWithZeroStockQuantity() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Gaming Monitor", 0, new BigDecimal("399.99"), 15
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(0, result.stockQuantity());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldUpdateProductWithStockQuantityOfOne() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Gaming Monitor", 1, new BigDecimal("399.99"), 15
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(1, result.stockQuantity());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldUpdateProductWithSmallPositivePrice() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Gaming Monitor", 40, new BigDecimal("0.01"), 15
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(new BigDecimal("0.01"), result.price());
-    }
-
-    // Valor frontera
-    @Test
-    void shouldUpdateProductWithZeroMinStockLevel() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Gaming Monitor", 40, new BigDecimal("399.99"), 0
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(0, result.minStockLevel());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldUpdateProductWithMinStockLevelOfOne() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "Gaming Monitor", 40, new BigDecimal("399.99"), 1
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(1, result.minStockLevel());
-    }
-
-    // Valor frontera
-    @Test
-    void shouldUpdateProductWithSingleCharacterName() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "A", 40, new BigDecimal("399.99"), 15
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals("A", result.name());
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldUpdateProductWithTwoCharacterName() {
-        ProductRequestDTO request = new ProductRequestDTO(
-                "AB", 40, new BigDecimal("399.99"), 15
-        );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
-        when(productRepository.save(any(Product.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals("AB", result.name());
-    }
-
-    // Aleatorio y partición equivalente: actualización válida
-    @Test
-    void shouldUpdateProductWithRandomValidData() {
-        Random random = new Random(42);
-
-        int length = random.nextInt(2, 101);
-        StringBuilder name = new StringBuilder();
-
-        for (int i = 0; i < length; i++) {
-            name.append((char) random.nextInt('A', 'Z' + 1));
-        }
-
-        int stockQuantity = random.nextInt(41, 1000);
-
-        BigDecimal price = BigDecimal.valueOf(
-                random.nextLong(40000, 1000000), 2
-        );
-
-        int minStockLevel = random.nextInt(16, 100);
-
-        ProductRequestDTO request = new ProductRequestDTO(
-                name.toString(),
-                stockQuantity,
-                price,
-                minStockLevel
-        );
-
+    // Aleatorio y partición equivalente: actualización y conservación de ID y fecha
+    @Property(tries = 50)
+    void shouldUpdateProductWithRandomValidData(
+            @ForAll @AlphaChars @StringLength(min = 1, max = 100) String name,
+            @ForAll @IntRange(min = 0, max = Integer.MAX_VALUE) int stockQuantity,
+            @ForAll @LongRange(min = 1, max = 1000000) long priceInCents,
+            @ForAll @IntRange(min = 0, max = Integer.MAX_VALUE) int minStockLevel) {
+        BigDecimal price = BigDecimal.valueOf(priceInCents, 2);
+        ProductRequestDTO request = new ProductRequestDTO(name, stockQuantity, price, minStockLevel);
         ProductResponseDTO expected = new ProductResponseDTO(
-                product.getId(),
-                name.toString(),
-                stockQuantity,
-                price,
-                minStockLevel,
-                product.getCreatedAt()
+                product.getId(), name, stockQuantity, price, minStockLevel, product.getCreatedAt()
         );
-
-        when(productRepository.findById(10L))
-                .thenReturn(Optional.of(product));
-
+        when(productRepository.findById(10L)).thenReturn(Optional.of(product));
         when(productRepository.save(any(Product.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-
-        ProductResponseDTO result = productService.update(10L, request);
-
-        assertEquals(expected, result);
+        assertEquals(expected, productService.update(10L, request));
     }
 
-    // Aleatorio y partición equivalente: producto no existente
+    // Valores frontera del dominio de entrada
     @Test
-    void shouldThrowExceptionWhenUpdatingNonExistingProduct() {
-        Random random = new Random(42);
-        long id = random.nextLong(11, Long.MAX_VALUE);
-
-        ProductRequestDTO request = createUpdatedRequestDTO();
-
-        when(productRepository.findById(id))
-                .thenReturn(Optional.empty());
-
-        assertThrows(
-                RuntimeException.class,
-                () -> productService.update(id, request)
+    void shouldUpdateProductWithBoundaryValues() {
+        ProductRequestDTO request = new ProductRequestDTO("A", 0, new BigDecimal("0.01"), 0);
+        ProductResponseDTO expected = new ProductResponseDTO(
+                product.getId(), "A", 0, new BigDecimal("0.01"), 0, product.getCreatedAt()
         );
+        when(productRepository.findById(10L)).thenReturn(Optional.of(product));
+        when(productRepository.save(any(Product.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        assertEquals(expected, productService.update(10L, request));
     }
 
-    // Caso excepcional, propagación de excepciones del repositorio
+    // Respuesta del repositorio tras persistir
+    @Test
+    void shouldReturnProductActuallyUpdatedByRepository() {
+        ProductRequestDTO request = createUpdatedRequestDTO();
+        Product persisted = new Product("Persisted monitor", 41, new BigDecimal("400.00"), 16);
+        persisted.setId(product.getId());
+        persisted.setCreatedAt(product.getCreatedAt());
+        when(productRepository.findById(10L)).thenReturn(Optional.of(product));
+        when(productRepository.save(any(Product.class))).thenReturn(persisted);
+        ProductResponseDTO expected = new ProductResponseDTO(
+                product.getId(), "Persisted monitor", 41, new BigDecimal("400.00"), 16, product.getCreatedAt()
+        );
+        assertEquals(expected, productService.update(10L, request));
+    }
+
+    // Aleatorio y partición equivalente: producto inexistente
+    @Property(tries = 50)
+    void shouldThrowExceptionWhenUpdatingNonExistingProduct(
+            @ForAll @LongRange(min = 1, max = Long.MAX_VALUE) long id) {
+        ProductRequestDTO request = createUpdatedRequestDTO();
+        when(productRepository.findById(id)).thenReturn(Optional.empty());
+        assertThrowsExactly(RuntimeException.class,
+                () -> productService.update(id, request));
+    }
+
+    // Caso excepcional
     @Test
     void shouldPropagateRepositoryExceptionWhenUpdating() {
         ProductRequestDTO request = createUpdatedRequestDTO();
@@ -992,54 +434,32 @@ class ProductServiceTest {
                 .thenReturn(Optional.of(product));
 
         when(productRepository.save(any(Product.class)))
-                .thenThrow(new RuntimeException("Database error"));
+                .thenThrow(new DataAccessResourceFailureException("Database error"));
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productService.update(10L, request)
         );
     }
 
-
-
-
     // deleteById tests
 
-    // Valor frontera
-    @Test
-    void shouldDeleteProductWithMinimumId() {
-        productService.deleteById(1L);
-
-        verify(productRepository).deleteById(1L);
-    }
-
-    // Próximo a frontera
-    @Test
-    void shouldDeleteProductWithIdJustAboveMinimum() {
-        productService.deleteById(2L);
-
-        verify(productRepository).deleteById(2L);
-    }
-
-    // Aleatorio y partición equivalente
-    @Test
-    void shouldDeleteProductWithRandomId() {
-        Random random = new Random(42);
-        long id = random.nextLong(3, Long.MAX_VALUE);
-
+    // Aleatorio: interacción con el repositorio
+    @Property(tries = 50)
+    void shouldDeleteProductWithRandomId(
+            @ForAll @LongRange(min = 1, max = Long.MAX_VALUE) long id) {
         productService.deleteById(id);
-
         verify(productRepository).deleteById(id);
     }
 
     // Caso excepcional
     @Test
     void shouldPropagateRepositoryExceptionWhenDeleting() {
-        doThrow(new RuntimeException("Database error"))
+        doThrow(new DataAccessResourceFailureException("Database error"))
                 .when(productRepository).deleteById(10L);
 
-        assertThrows(
-                RuntimeException.class,
+        assertThrowsExactly(
+                DataAccessResourceFailureException.class,
                 () -> productService.deleteById(10L)
         );
     }
