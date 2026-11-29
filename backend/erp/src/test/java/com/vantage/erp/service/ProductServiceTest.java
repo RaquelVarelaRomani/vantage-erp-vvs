@@ -96,6 +96,22 @@ class ProductServiceTest {
         assertFalse(productService.isStockCritical(testProduct));
     }
 
+    // Partición equivalente: cantidad de stock nula
+    @Test
+    void shouldReturnFalseWhenStockQuantityIsNull() {
+        product.setStockQuantity(null);
+
+        assertFalse(productService.isStockCritical(product));
+    }
+
+    // Partición equivalente: nivel mínimo de stock nulo
+    @Test
+    void shouldReturnFalseWhenMinStockLevelIsNull() {
+        product.setMinStockLevel(null);
+
+        assertFalse(productService.isStockCritical(product));
+    }
+
     // Partición equivalente
     @Test
     void shouldReturnFalseWhenProductIsNull() {
