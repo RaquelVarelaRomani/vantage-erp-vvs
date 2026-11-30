@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 class ArchitectureIntegrationTest {
 
@@ -154,6 +155,39 @@ class ArchitectureIntegrationTest {
         ArchRule rule = slices()
                 .matching("com.vantage.erp.(*)..")
                 .should().beFreeOfCycles();
+
+        rule.check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("Persistencia - Los repositorios deben extender JpaRepository")
+    void repositoriesShouldExtendJpaRepository() {
+        ArchRule rule = classes()
+                .that().resideInAPackage("..repository..")
+                .and().areInterfaces()
+                .should().beAssignableTo(JpaRepository.class);
+
+        rule.check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("Dependencias entre capas - Los modelos no deben depender de los DTOs")
+    void modelsShouldNotDependOnDtos() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage("..model..")
+                .should().dependOnClassesThat()
+                .resideInAPackage("..dto..");
+
+        rule.check(importedClasses);
+    }
+    
+    @Test
+    @DisplayName("Convención de nombres - Las clases en ..dto.. deben terminar en DTO")
+    void classesInDtoPackageShouldBeNamedDto() {
+        ArchRule rule = classes()
+                .that().resideInAPackage("..dto..")
+                .and().areTopLevelClasses()
+                .should().haveSimpleNameEndingWith("DTO");
 
         rule.check(importedClasses);
     }
