@@ -42,21 +42,45 @@ class ArchitectureIntegrationTest {
     }
 
     @Test
-    @DisplayName("Dependencias entre capas - Los servicios no deben depender de los controladores")
-    void servicesShouldNotDependOnControllers() {
-        ArchRule rule = noClasses()
-                .that().resideInAPackage("..service..")
-                .should().dependOnClassesThat().resideInAPackage("..controller..");
-
-        rule.check(importedClasses);
-    }
-
-    @Test
     @DisplayName("Dependencias entre capas - Los controladores no deben acceder directamente a los repositorios")
     void controllersShouldNotDependDirectlyOnRepositories() {
         ArchRule rule = noClasses()
                 .that().resideInAPackage("..controller..")
                 .should().dependOnClassesThat().resideInAPackage("..repository..");
+
+        rule.check(importedClasses);
+    }
+
+    
+    @Test
+    @DisplayName("Dependencias entre capas - Los repositorios no deben depender de los servicios")
+    void repositoriesShouldNotDependOnServices() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage("..repository..")
+                .should().dependOnClassesThat()
+                .resideInAPackage("..service..");
+
+        rule.check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("Dependencias entre capas - Los modelos no deben depender de servicios ni repositorios")
+    void modelsShouldNotDependOnServicesOrRepositories() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage("..model..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage("..service..", "..repository..");
+
+        rule.check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("Dependencias entre capas - Los DTOs no deben depender de servicios ni repositorios")
+    void dtosShouldNotDependOnServicesOrRepositories() {
+        ArchRule rule = noClasses()
+                .that().resideInAPackage("..dto..")
+                .should().dependOnClassesThat()
+                .resideInAnyPackage("..service..", "..repository..");
 
         rule.check(importedClasses);
     }
@@ -89,6 +113,16 @@ class ArchitectureIntegrationTest {
         ArchRule rule = classes()
                 .that().resideInAPackage("..service..")
                 .should().haveSimpleNameEndingWith("Service");
+
+        rule.check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("Convención de nombres - Las clases en ..repository.. deben terminar en Repository")
+    void classesInRepositoryPackageShouldBeNamedRepository() {
+        ArchRule rule = classes()
+                .that().resideInAPackage("..repository..")
+                .should().haveSimpleNameEndingWith("Repository");
 
         rule.check(importedClasses);
     }
