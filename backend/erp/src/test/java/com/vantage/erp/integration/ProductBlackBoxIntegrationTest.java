@@ -9,6 +9,7 @@ import java.util.Random;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -308,6 +309,7 @@ class ProductBlackBoxIntegrationTest {
     // Restricciones de persistencia: fallos documentados en GitHub
 
     // Nombre de 256 caracteres: comprueba el tratamiento de nombres largos
+    @Tag("known-bug")
     @Test
     void createProduct_withTooLongName_returnsStatus400() {
         ProductRequestDTO request = new ProductRequestDTO(
@@ -320,6 +322,7 @@ class ProductBlackBoxIntegrationTest {
     }
 
     // Comprueba que no se pierde precisión decimal al almacenar el precio
+    @Tag("known-bug")
     @Test
     void createProduct_withMoreThanTwoDecimals_preservesPrice() {
         ProductRequestDTO request = new ProductRequestDTO(

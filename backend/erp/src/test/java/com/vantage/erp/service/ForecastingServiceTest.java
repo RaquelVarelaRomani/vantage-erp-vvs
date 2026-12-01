@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import com.vantage.erp.model.ForecastPrediction;
 import com.vantage.erp.model.Product;
@@ -116,7 +117,8 @@ class ForecastingServiceTest {
         Optional<ForecastPrediction> result = forecastingService.predict(4L);
         assertFalse(result.get().isCritical());
     }
-
+    
+    @Tag("known-bug")
     @Test
     void testPredictStockCero() {
         Product product = createProduct(5L, 0, 5);
@@ -178,6 +180,7 @@ class ForecastingServiceTest {
         assertEquals(1, summary.size());
     }
 
+    @Tag("known-bug")
     @Test
     void testForecastSummaryFronteraSieteDias() {
         Product sevenDaysProduct = createProduct(7L, 10, 0);

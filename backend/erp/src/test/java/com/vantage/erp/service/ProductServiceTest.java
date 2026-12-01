@@ -18,6 +18,7 @@ import static org.mockito.Mockito.doThrow;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -102,6 +103,7 @@ class ProductServiceTest {
     }
 
     // Hallazgo documentado: cantidad de stock nula
+    @Tag("known-bug")
     @Test
     void shouldReturnFalseWhenStockQuantityIsNull() {
         product.setStockQuantity(null);
@@ -110,6 +112,7 @@ class ProductServiceTest {
     }
 
     // Hallazgo documentado: nivel mínimo nulo
+    @Tag("known-bug")
     @Test
     void shouldReturnFalseWhenMinStockLevelIsNull() {
         product.setMinStockLevel(null);
