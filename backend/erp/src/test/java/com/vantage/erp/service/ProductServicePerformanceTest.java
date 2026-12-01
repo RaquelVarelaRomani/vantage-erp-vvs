@@ -26,6 +26,7 @@ import etm.core.monitor.EtmPoint;
 import etm.core.monitor.FlatMonitor;
 import etm.core.renderer.SimpleTextRenderer;
 
+//Medimos el rendimiento del servicio de forma aislada, sin incluir el coste del acceso a la base de datos.
 class ProductServicePerformanceTest {
 
     private ProductRepository productRepository;
