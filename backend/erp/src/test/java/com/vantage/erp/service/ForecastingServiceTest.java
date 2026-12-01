@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import com.vantage.erp.model.ForecastPrediction;
 import com.vantage.erp.model.Product;
@@ -117,6 +118,7 @@ class ForecastingServiceTest {
         assertFalse(result.get().isCritical());
     }
 
+    @Tag("known-bug")
     @Test
     void testPredictStockCero() {
         Product product = createProduct(5L, 0, 5);
@@ -160,6 +162,22 @@ class ForecastingServiceTest {
         assertTrue(result.isPresent() && result.get().getEstimatedDaysToDepletion() >= 1);
     }
 
+    @Test
+    void testPredictFronteraExactaSieteDiasMensaje() {
+        Product product = createProduct(9L, 10, 0);
+        when(productRepository.findById(9L)).thenReturn(Optional.of(product));
+        Optional<ForecastPrediction> result = forecastingService.predict(9L);
+        assertEquals("Repor em breve", result.get().getForecastNote());
+    }
+
+    @Test
+    void testPredictCalculoExactoDiasConMinStockAlto() {
+        Product product = createProduct(11L, 80, 20);
+        when(productRepository.findById(11L)).thenReturn(Optional.of(product));
+        Optional<ForecastPrediction> result = forecastingService.predict(11L);
+        assertEquals(5, result.get().getEstimatedDaysToDepletion());
+    }
+    
 // forecastSummary
 
     @Test
@@ -178,6 +196,7 @@ class ForecastingServiceTest {
         assertEquals(1, summary.size());
     }
 
+    @Tag("known-bug")
     @Test
     void testForecastSummaryFronteraSieteDias() {
         Product sevenDaysProduct = createProduct(7L, 10, 0);

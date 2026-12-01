@@ -18,6 +18,7 @@ import net.jqwik.api.lifecycle.AfterContainer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Tag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,6 +63,7 @@ class ProductRequestDTOTest {
     }
 
     // Partición equivalente: nombre visualmente vacío
+    @Tag("known-bug")
     @Test
     void shouldRejectNameWithNonBreakingSpaces() {
         ProductRequestDTO request = new ProductRequestDTO(
@@ -77,6 +79,7 @@ class ProductRequestDTOTest {
     }
 
     // Partición equivalente: nombre con caracteres invisibles
+    @Tag("known-bug")
     @Test
     void shouldRejectNameWithZeroWidthSpaces() {
         ProductRequestDTO request = new ProductRequestDTO(

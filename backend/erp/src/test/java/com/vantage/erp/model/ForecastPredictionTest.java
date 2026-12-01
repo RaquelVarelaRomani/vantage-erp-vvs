@@ -155,4 +155,10 @@ class ForecastPredictionTest {
         ForecastPrediction prediction = new ForecastPrediction(1L, 5, "Nota", true);
         assertTrue(prediction.toString().contains("forecastNote='Nota'"));
     }
+
+    @Test
+    void testHashCodeNoEsCeroParaObjetoConDatos() {
+        ForecastPrediction prediction = new ForecastPrediction(1L, 5, "Repor em breve", false);
+        assertNotEquals(0, prediction.hashCode());
+    }
 }
