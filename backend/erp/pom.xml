@@ -79,6 +79,14 @@
             <version>1.3.0</version>
             <scope>test</scope>
         </dependency>
+
+        <!-- JETM: pruebas de rendimiento -->
+        <dependency>
+            <groupId>fm.void.jetm</groupId>
+            <artifactId>jetm</artifactId>
+            <version>1.2.3</version>
+            <scope>test</scope>
+        </dependency>
         
     </dependencies>
 
