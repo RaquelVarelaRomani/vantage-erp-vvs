@@ -117,7 +117,7 @@ class ForecastingServiceTest {
         Optional<ForecastPrediction> result = forecastingService.predict(4L);
         assertFalse(result.get().isCritical());
     }
-    
+
     @Tag("known-bug")
     @Test
     void testPredictStockCero() {
@@ -162,6 +162,22 @@ class ForecastingServiceTest {
         assertTrue(result.isPresent() && result.get().getEstimatedDaysToDepletion() >= 1);
     }
 
+    @Test
+    void testPredictFronteraExactaSieteDiasMensaje() {
+        Product product = createProduct(9L, 10, 0);
+        when(productRepository.findById(9L)).thenReturn(Optional.of(product));
+        Optional<ForecastPrediction> result = forecastingService.predict(9L);
+        assertEquals("Repor em breve", result.get().getForecastNote());
+    }
+
+    @Test
+    void testPredictCalculoExactoDiasConMinStockAlto() {
+        Product product = createProduct(11L, 80, 20);
+        when(productRepository.findById(11L)).thenReturn(Optional.of(product));
+        Optional<ForecastPrediction> result = forecastingService.predict(11L);
+        assertEquals(5, result.get().getEstimatedDaysToDepletion());
+    }
+    
 // forecastSummary
 
     @Test
