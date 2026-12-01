@@ -561,6 +561,19 @@ class ProductTest {
         assertEquals(first.hashCode(), second.hashCode());
     }
 
+    // Mutación PIT: comprueba que hashCode no devuelve siempre el mismo valor
+    @Test
+    void shouldReturnDifferentHashCodesForProductsWithDifferentIds() {
+        Product first = new Product(
+                "Monitor 4K", 25, new BigDecimal("299.99"), 10);
+        first.setId(1L);
+
+        Product second = new Product(
+                "Monitor 4K", 25, new BigDecimal("299.99"), 10);
+        second.setId(2L);
+
+        assertNotEquals(first.hashCode(), second.hashCode());
+    }
 
     // ToString tests
     @Test
